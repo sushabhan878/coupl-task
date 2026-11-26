@@ -26,6 +26,7 @@ For iOS, install native dependencies with `bundle install` and `cd ios && bundle
 - `src/components/CardEdgeGlow.tsx`: card edge glow and a thin purple budget border that thickens gently at the center and fades away at both upper corners.
 - `src/components/CardOverviewSheet.tsx`: animated, swipe-dismissable Overview sheet with the complete card, both profiles, and native link sharing.
 - `src/components/AppText.tsx`: shared Inter typography for the home screen and Overview sheet.
+- `src/hooks/useHomeEntrance.ts`: sequential card entrances with native animations, reduced-motion support, and cancellation on unmount.
 - `src/data/coupleProfile.ts`: static card and couple details plus the sample profile link.
 - `src/assets/icons`: original shortcut artwork extracted from the supplied reference.
 - `src/assets/fonts`: bundled Inter fonts and their license, linked for Android and iOS.
@@ -40,6 +41,8 @@ Share to someone copies `https://coupl.example/u/shagun-khushali` to the clipboa
 The shortcut panel gives Scan & Pay, Add Money, and Transfer a primary row, followed by a quieter row for History, Statistics, Bills, Card, and More. Rounded square tiles use a single lavender accent for Scan & Pay, muted labels, and visible press feedback.
 
 The budget uses a slim rounded progress bar with a blue-to-purple gradient. Its fill width, percentage label, and accessibility value use the same percentage.
+
+On the first Home load, the RuPay card rises from the bottom, followed by the budget, shortcut panel, and KYC banner with its pagination. The entrance waits for native layout and paint, then runs for about two seconds. If the app loses focus or goes into the background before it finishes, it resets and waits until the app is visible again. Once complete, opening Overview or updating the screen does not replay it. Each section becomes interactive once it settles. Reduce Motion shows the completed layout immediately, including when enabled during the entrance.
 
 ## Checks
 

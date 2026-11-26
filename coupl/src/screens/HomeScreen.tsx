@@ -26,6 +26,7 @@ import CardEdgeGlow from '../components/CardEdgeGlow';
 import ReferenceText from '../components/AppText';
 import CardOverviewSheet from '../components/CardOverviewSheet';
 import { coupleProfile } from '../data/coupleProfile';
+import useHomeEntrance from '../hooks/useHomeEntrance';
 
 const REFERENCE_WIDTH = 390;
 const CARD_WIDTH = 359;
@@ -38,6 +39,13 @@ const ACTIONS_TOP = BUDGET_TOP + 58;
 const VERIFICATION_TOP = ACTIONS_TOP + 212 + 25;
 const CONTENT_HEIGHT = VERIFICATION_TOP + 89;
 const FOOTER_HEIGHT = 69;
+const ENTRANCE_POSITIONS = {
+  card: WALLET_CARD_TOP,
+  budget: BUDGET_TOP,
+  shortcuts: ACTIONS_TOP,
+  kyc: VERIFICATION_TOP,
+};
+type EntranceProps = ReturnType<typeof useHomeEntrance>['card'];
 
 const quickActions = [
   { id: 'scan', label: 'Scan & Pay', icon: 'scan' },
@@ -350,12 +358,15 @@ function Balance({
   );
 }
 
-function WalletCard() {
+function WalletCard({ motionStyle, arrived }: EntranceProps) {
   const maskedNumber = `XXXX XXXX XXXX ${coupleProfile.card.number.slice(-4)}`;
   return (
     <>
-      <View
-        style={styles.walletCard}
+      <Animated.View
+        style={[styles.walletCard, motionStyle]}
+        pointerEvents={arrived ? 'auto' : 'none'}
+        accessibilityElementsHidden={!arrived}
+        importantForAccessibility={arrived ? 'auto' : 'no-hide-descendants'}
         accessibilityLabel="RuPay Platinum Coupl card"
       >
         <Image
@@ -411,19 +422,26 @@ function WalletCard() {
           </ReferenceText>
           <ReferenceText style={styles.cardCaption}>CVV</ReferenceText>
         </View>
-      </View>
+      </Animated.View>
     </>
   );
 }
 
-function Budget({ percentage = 60 }: { percentage?: number }) {
+function Budget({
+  percentage = 60,
+  motionStyle,
+  arrived,
+}: EntranceProps & { percentage?: number }) {
   const progress = Math.min(100, Math.max(0, percentage));
   const trackWidth = 132;
   const trackHeight = 6;
 
   return (
-    <View
-      style={styles.budget}
+    <Animated.View
+      style={[styles.budget, motionStyle]}
+      pointerEvents={arrived ? 'auto' : 'none'}
+      accessibilityElementsHidden={!arrived}
+      importantForAccessibility={arrived ? 'auto' : 'no-hide-descendants'}
       accessible
       accessibilityRole="progressbar"
       accessibilityLabel="Budget"
@@ -460,7 +478,7 @@ function Budget({ percentage = 60 }: { percentage?: number }) {
         />
       </Svg>
       <ReferenceText style={styles.budgetPercentage}>{progress}%</ReferenceText>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -515,9 +533,19 @@ function QuickActionButton({
   );
 }
 
-function QuickActions({ onAction }: Pick<HomeScreenProps, 'onAction'>) {
+function QuickActions({
+  onAction,
+  motionStyle,
+  arrived,
+}: Pick<HomeScreenProps, 'onAction'> & EntranceProps) {
   return (
-    <View style={styles.actions}>
+    <Animated.View
+      testID="home-shortcuts"
+      style={[styles.actions, motionStyle]}
+      pointerEvents={arrived ? 'auto' : 'none'}
+      accessibilityElementsHidden={!arrived}
+      importantForAccessibility={arrived ? 'auto' : 'no-hide-descendants'}
+    >
       <View style={styles.paymentActions}>
         {quickActions.slice(0, 3).map(action => (
           <QuickActionButton
@@ -538,13 +566,23 @@ function QuickActions({ onAction }: Pick<HomeScreenProps, 'onAction'>) {
           />
         ))}
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
-function Verification({ onAction }: Pick<HomeScreenProps, 'onAction'>) {
+function Verification({
+  onAction,
+  motionStyle,
+  arrived,
+}: Pick<HomeScreenProps, 'onAction'> & EntranceProps) {
   return (
-    <View style={styles.verificationSection}>
+    <Animated.View
+      testID="home-kyc"
+      style={[styles.verificationSection, motionStyle]}
+      pointerEvents={arrived ? 'auto' : 'none'}
+      accessibilityElementsHidden={!arrived}
+      importantForAccessibility={arrived ? 'auto' : 'no-hide-descendants'}
+    >
       <View style={styles.bannerRow}>
         <Pressable
           accessibilityRole="button"
@@ -611,7 +649,7 @@ function Verification({ onAction }: Pick<HomeScreenProps, 'onAction'>) {
         <View style={styles.paginationDot} />
         <View style={styles.paginationDot} />
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -669,18 +707,25 @@ function BottomNavigation({
 }
 
 export default function HomeScreen({ onAction, onNavigate }: HomeScreenProps) {
+  const [layoutReady, setLayoutReady] = useState(false);
   const [overviewVisible, setOverviewVisible] = useState(false);
   const closeOverview = useCallback(() => setOverviewVisible(false), []);
   const { width, height } = useWindowDimensions();
   const { bottom } = useSafeAreaInsets();
   const scale = width / REFERENCE_WIDTH;
   const footerHeight = FOOTER_HEIGHT * scale + bottom;
+  const entrance = useHomeEntrance(
+    (height - footerHeight) / scale + 24,
+    ENTRANCE_POSITIONS,
+    layoutReady,
+  );
 
   return (
     <View style={styles.screen}>
       <Background />
       <ScrollView
         bounces={false}
+        removeClippedSubviews={false}
         showsVerticalScrollIndicator={false}
         contentInsetAdjustmentBehavior="never"
         contentContainerStyle={{
@@ -689,16 +734,20 @@ export default function HomeScreen({ onAction, onNavigate }: HomeScreenProps) {
         style={styles.scroll}
       >
         <View style={{ width, height: CONTENT_HEIGHT * scale }}>
-          <View style={[styles.canvas, { transform: [{ scale }] }]}>
+          <View
+            testID="home-canvas"
+            onLayout={() => setLayoutReady(true)}
+            style={[styles.canvas, { transform: [{ scale }] }]}
+          >
             <ProfileHeader onAction={onAction} />
             <Balance
               onAction={onAction}
               onOverview={() => setOverviewVisible(true)}
             />
-            <WalletCard />
-            <Budget />
-            <QuickActions onAction={onAction} />
-            <Verification onAction={onAction} />
+            <WalletCard {...entrance.card} />
+            <Budget {...entrance.budget} />
+            <QuickActions onAction={onAction} {...entrance.shortcuts} />
+            <Verification onAction={onAction} {...entrance.kyc} />
           </View>
         </View>
       </ScrollView>

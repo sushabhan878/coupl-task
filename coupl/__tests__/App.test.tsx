@@ -19,7 +19,7 @@ afterEach(() => {
 
 test('renders home controls without the card eye and copy buttons', async () => {
   let renderer!: ReactTestRenderer.ReactTestRenderer;
-  await act(() => {
+  await act(async () => {
     renderer = ReactTestRenderer.create(<App />);
   });
   const labels = renderer.root
@@ -73,7 +73,7 @@ test('keeps the amount hidden during the wave, then reveals and hides it on tap'
     .spyOn(Animated, 'sequence')
     .mockReturnValue({ ...emptyAnimation, start: startReveal });
   let renderer!: ReactTestRenderer.ReactTestRenderer;
-  await act(() => {
+  await act(async () => {
     renderer = ReactTestRenderer.create(<App />);
   });
   const texts = () =>
@@ -117,7 +117,7 @@ test('reveals the amount immediately when reduced motion is enabled', async () =
     .spyOn(AccessibilityInfo, 'isReduceMotionEnabled')
     .mockResolvedValue(true);
   let renderer!: ReactTestRenderer.ReactTestRenderer;
-  await act(() => {
+  await act(async () => {
     renderer = ReactTestRenderer.create(<App />);
   });
   const button = renderer.root.findByProps({
