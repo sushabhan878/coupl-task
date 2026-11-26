@@ -17,7 +17,10 @@ type IconName =
   | 'history'
   | 'bills'
   | 'card'
-  | 'more';
+  | 'more'
+  | 'close'
+  | 'share'
+  | 'link';
 type IconProps = {
   name: IconName;
   size?: number;
@@ -32,6 +35,13 @@ export default function Icon({
   strokeWidth = 1.55,
 }: IconProps) {
   const shapes: Record<IconName, ReactNode> = {
+    close: <Path d="m6 6 12 12M18 6 6 18" />,
+    share: (
+      <Path d="M12 16V3m-4 4 4-4 4 4M6 10H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1" />
+    ),
+    link: (
+      <Path d="m10 13 4-4m-5 6-1.5 1.5a3.5 3.5 0 0 1-5-5L6 8a3.5 3.5 0 0 1 5 0m2 8a3.5 3.5 0 0 0 5 0l3.5-3.5a3.5 3.5 0 0 0-5-5L15 9" />
+    ),
     support: (
       <>
         <Path d="M5 13V10a7 7 0 0 1 14 0v3M18.5 18v1a2 2 0 0 1-2 2H14" />

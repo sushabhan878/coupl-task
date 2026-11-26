@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   Animated,
@@ -10,7 +10,6 @@ import {
   Text,
   useWindowDimensions,
   View,
-  type TextProps,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, {
@@ -24,6 +23,9 @@ import Svg, {
 import Icon from '../components/Icon';
 import { AvatarRing, MembershipArtwork } from '../components/HeaderArtwork';
 import CardEdgeGlow from '../components/CardEdgeGlow';
+import ReferenceText from '../components/AppText';
+import CardOverviewSheet from '../components/CardOverviewSheet';
+import { coupleProfile } from '../data/coupleProfile';
 
 const REFERENCE_WIDTH = 390;
 const CARD_WIDTH = 359;
@@ -67,25 +69,6 @@ type HomeScreenProps = {
   onAction?: (action: HomeAction) => void;
   onNavigate?: (tab: HomeTab) => void;
 };
-
-function ReferenceText({ style, ...props }: TextProps) {
-  const weight = StyleSheet.flatten(style)?.fontWeight;
-  const fontFamily =
-    weight === '700'
-      ? 'Inter-Bold'
-      : weight === '600'
-      ? 'Inter-SemiBold'
-      : weight === '500'
-      ? 'Inter-Medium'
-      : 'Inter-Regular';
-  return (
-    <Text
-      {...props}
-      allowFontScaling={false}
-      style={[styles.text, style, styles.fontFace, { fontFamily }]}
-    />
-  );
-}
 
 function Background() {
   return (
@@ -167,7 +150,10 @@ function ProfileHeader({ onAction }: Pick<HomeScreenProps, 'onAction'>) {
 
 type BalancePhase = 'hidden' | 'revealing' | 'visible';
 
-function Balance({ onAction }: Pick<HomeScreenProps, 'onAction'>) {
+function Balance({
+  onAction,
+  onOverview,
+}: Pick<HomeScreenProps, 'onAction'> & { onOverview: () => void }) {
   const [phase, setPhase] = useState<BalancePhase>('hidden');
   const phaseRef = useRef<BalancePhase>('hidden');
   const animationRef = useRef<Animated.CompositeAnimation | null>(null);
@@ -307,7 +293,10 @@ function Balance({ onAction }: Pick<HomeScreenProps, 'onAction'>) {
       >
         {balanceVisible ? (
           <Animated.View style={{ opacity: amountOpacity }}>
-            <ReferenceText style={styles.balanceAmount} numberOfLines={1}>
+            <ReferenceText
+              style={[styles.balanceAmount, styles.balanceRevealed]}
+              numberOfLines={1}
+            >
               ₹ 45,000
             </ReferenceText>
           </Animated.View>
@@ -348,7 +337,7 @@ function Balance({ onAction }: Pick<HomeScreenProps, 'onAction'>) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Overview"
-          onPress={() => onAction?.('statistics')}
+          onPress={onOverview}
           style={[styles.balanceAction, styles.balanceActionRight]}
         >
           <Icon name="statistics" size={24} color="#C8B6F4" strokeWidth={2} />
@@ -362,6 +351,7 @@ function Balance({ onAction }: Pick<HomeScreenProps, 'onAction'>) {
 }
 
 function WalletCard() {
+  const maskedNumber = `XXXX XXXX XXXX ${coupleProfile.card.number.slice(-4)}`;
   return (
     <>
       <View
@@ -379,22 +369,46 @@ function WalletCard() {
           <ReferenceText style={styles.cardAvatarText}>SK</ReferenceText>
         </View>
         <ReferenceText style={styles.cardName}>
-          RUPAY PLATINUM COUPL CARD
+          {coupleProfile.card.name.toUpperCase()}
         </ReferenceText>
         <View style={styles.cardNumberGroup}>
-          <ReferenceText style={styles.cardNumber}>
-            3456 5678 2728 6778
+          <ReferenceText
+            style={styles.cardNumber}
+            accessibilityLabel={`Card ending in ${coupleProfile.card.number.slice(
+              -4,
+            )}`}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.85}
+          >
+            {maskedNumber}
           </ReferenceText>
           <ReferenceText style={styles.cardCaption}>Card No.</ReferenceText>
         </View>
         <View style={styles.firstDivider} />
         <View style={styles.expiryGroup}>
-          <ReferenceText style={styles.cardNumber}>12/28</ReferenceText>
+          <ReferenceText
+            style={styles.cardNumber}
+            accessibilityLabel="Expiry date hidden"
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.85}
+          >
+            XX/XX
+          </ReferenceText>
           <ReferenceText style={styles.cardCaption}>Exp.</ReferenceText>
         </View>
         <View style={styles.secondDivider} />
         <View style={styles.cvvGroup}>
-          <ReferenceText style={styles.cardNumber}>234</ReferenceText>
+          <ReferenceText
+            style={styles.cardNumber}
+            accessibilityLabel="CVV hidden"
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.85}
+          >
+            XXX
+          </ReferenceText>
           <ReferenceText style={styles.cardCaption}>CVV</ReferenceText>
         </View>
       </View>
@@ -402,23 +416,50 @@ function WalletCard() {
   );
 }
 
-function Budget() {
+function Budget({ percentage = 60 }: { percentage?: number }) {
+  const progress = Math.min(100, Math.max(0, percentage));
+  const trackWidth = 132;
+  const trackHeight = 6;
+
   return (
-    <View style={styles.budget} accessibilityLabel="Budget 60 percent">
+    <View
+      style={styles.budget}
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel="Budget"
+      accessibilityValue={{ min: 0, max: 100, now: progress }}
+    >
       <CardEdgeGlow variant="budget" width={CARD_WIDTH} />
       <ReferenceText style={styles.budgetLabel}>Budget</ReferenceText>
-      <View style={styles.budgetDots}>
-        {Array.from({ length: 13 }, (_, index) => (
-          <View
-            key={index}
-            style={[
-              styles.budgetDot,
-              index < 10 ? styles.budgetDotUsed : styles.budgetDotUnused,
-            ]}
-          />
-        ))}
-      </View>
-      <ReferenceText style={styles.budgetPercentage}>60%</ReferenceText>
+      <Svg
+        width={trackWidth}
+        height={trackHeight}
+        style={styles.budgetProgress}
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <Defs>
+          <LinearGradient id="budget-progress" x1="0" y1="0" x2="1" y2="0">
+            <Stop offset="0" stopColor="#527FFF" />
+            <Stop offset="0.55" stopColor="#795AF4" />
+            <Stop offset="1" stopColor="#AC63EE" />
+          </LinearGradient>
+        </Defs>
+        <Rect
+          width={trackWidth}
+          height={trackHeight}
+          rx={trackHeight / 2}
+          fill="#292237"
+        />
+        <Rect
+          width={(trackWidth * progress) / 100}
+          height={trackHeight}
+          rx={trackHeight / 2}
+          fill="url(#budget-progress)"
+        />
+      </Svg>
+      <ReferenceText style={styles.budgetPercentage}>{progress}%</ReferenceText>
     </View>
   );
 }
@@ -628,6 +669,8 @@ function BottomNavigation({
 }
 
 export default function HomeScreen({ onAction, onNavigate }: HomeScreenProps) {
+  const [overviewVisible, setOverviewVisible] = useState(false);
+  const closeOverview = useCallback(() => setOverviewVisible(false), []);
   const { width, height } = useWindowDimensions();
   const { bottom } = useSafeAreaInsets();
   const scale = width / REFERENCE_WIDTH;
@@ -648,7 +691,10 @@ export default function HomeScreen({ onAction, onNavigate }: HomeScreenProps) {
         <View style={{ width, height: CONTENT_HEIGHT * scale }}>
           <View style={[styles.canvas, { transform: [{ scale }] }]}>
             <ProfileHeader onAction={onAction} />
-            <Balance onAction={onAction} />
+            <Balance
+              onAction={onAction}
+              onOverview={() => setOverviewVisible(true)}
+            />
             <WalletCard />
             <Budget />
             <QuickActions onAction={onAction} />
@@ -661,6 +707,7 @@ export default function HomeScreen({ onAction, onNavigate }: HomeScreenProps) {
         bottomInset={bottom}
         onNavigate={onNavigate}
       />
+      {overviewVisible && <CardOverviewSheet onClose={closeOverview} />}
     </View>
   );
 }
@@ -668,17 +715,10 @@ export default function HomeScreen({ onAction, onNavigate }: HomeScreenProps) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#05021B' },
   scroll: { flex: 1 },
-  fontFace: { fontWeight: 'normal' },
   canvas: {
     width: REFERENCE_WIDTH,
     height: CONTENT_HEIGHT,
     transformOrigin: 'top left',
-  },
-  text: {
-    color: '#EEEAF5',
-    fontFamily: 'Inter-Regular',
-    fontWeight: '400',
-    includeFontPadding: false,
   },
   header: { position: 'absolute', top: 48, left: 16, width: 358, height: 40 },
   profile: { width: 270, height: 40 },
@@ -741,6 +781,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0,
     marginTop: 4,
   },
+  balanceRevealed: { color: '#4ADE80', fontWeight: '700' },
   balanceMasked: {
     fontSize: 48,
     fontWeight: '700',
@@ -805,8 +846,8 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: '#E1DCEA',
   },
-  cardNumberGroup: { position: 'absolute', left: 30, top: 71 },
-  cardNumber: { fontSize: 16, lineHeight: 21, letterSpacing: 0.6 },
+  cardNumberGroup: { position: 'absolute', left: 30, top: 71, width: 184 },
+  cardNumber: { fontSize: 16, lineHeight: 21, letterSpacing: 0 },
   cardCaption: { fontSize: 12, lineHeight: 17, color: '#9D94B8' },
   firstDivider: {
     position: 'absolute',
@@ -824,8 +865,8 @@ const styles = StyleSheet.create({
     width: 0.5,
     backgroundColor: '#A8A1C333',
   },
-  expiryGroup: { position: 'absolute', left: 233, top: 71 },
-  cvvGroup: { position: 'absolute', left: 303, top: 71 },
+  expiryGroup: { position: 'absolute', left: 233, top: 71, width: 50 },
+  cvvGroup: { position: 'absolute', left: 303, top: 71, width: 34 },
   budget: {
     position: 'absolute',
     left: CARD_LEFT,
@@ -849,16 +890,11 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     color: '#9454FF',
   },
-  budgetDots: {
+  budgetProgress: {
     position: 'absolute',
-    left: 111 + (CARD_WIDTH - 359) / 2,
-    top: 25,
-    flexDirection: 'row',
-    gap: 3,
+    left: 115 + (CARD_WIDTH - 359) / 2,
+    top: 26,
   },
-  budgetDot: { width: 8, height: 8, borderRadius: 4 },
-  budgetDotUsed: { backgroundColor: '#CA291C' },
-  budgetDotUnused: { backgroundColor: '#383347' },
   budgetPercentage: {
     position: 'absolute',
     left: 260 + (CARD_WIDTH - 359) / 2,

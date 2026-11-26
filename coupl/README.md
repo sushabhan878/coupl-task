@@ -24,13 +24,22 @@ For iOS, install native dependencies with `bundle install` and `cd ios && bundle
 - `src/components/Icon.tsx`: vector icons for shortcut tiles, support, footer navigation, and the verification banner, with adjustable size and stroke weight.
 - `src/components/HeaderArtwork.tsx`: thin glowing avatar rings and the gradient thunderbolt artwork.
 - `src/components/CardEdgeGlow.tsx`: card edge glow and a thin purple budget border that thickens gently at the center and fades away at both upper corners.
+- `src/components/CardOverviewSheet.tsx`: animated, swipe-dismissable Overview sheet with the complete card, both profiles, and native link sharing.
+- `src/components/AppText.tsx`: shared Inter typography for the home screen and Overview sheet.
+- `src/data/coupleProfile.ts`: static card and couple details plus the sample profile link.
 - `src/assets/icons`: original shortcut artwork extracted from the supplied reference.
 - `src/assets/fonts`: bundled Inter fonts and their license, linked for Android and iOS.
 - `src/assets/wallet-texture.png`: reference card background artwork without text or controls. The screen's text and controls are native components.
 
-The combined wallet balance starts as five bold dots. Tap them to play a short left-to-right bouncing wave, then reveal the amount. Tap the amount to hide it again. The reveal respects reduced-motion settings and ignores repeated taps while the wave is playing. Add funds and Overview sit below the balance and use the existing add-money and statistics actions. `HomeScreen` exposes `onAction` and `onNavigate` callbacks for connecting the home screen to the rest of the app. No transaction fixtures or placeholder destination screens are included.
+The combined wallet balance starts as five bold dots. Tap them to play a short left-to-right bouncing wave, then reveal the amount. Tap the amount to hide it again. The reveal respects reduced-motion settings and ignores repeated taps while the wave is playing. Add funds uses the existing add-money action. Overview opens a bottom sheet with the full static card details and both couple profiles. Close it with the close button, the backdrop, Android Back, or a downward drag on its handle. The sheet respects reduced-motion settings and scrolls on shorter screens.
+
+Share to someone copies `https://coupl.example/u/shagun-khushali` to the clipboard before opening the native share menu. This is a reserved example URL for the static UI, not a hosted profile page. Only the profile URL is shared. The card number, expiry, and CVV stay out of the shared content. The clipboard dependency needs an Android rebuild or an iOS pod install after updating dependencies.
+
+`HomeScreen` exposes `onAction` and `onNavigate` callbacks for connecting the remaining home actions to the rest of the app.
 
 The shortcut panel gives Scan & Pay, Add Money, and Transfer a primary row, followed by a quieter row for History, Statistics, Bills, Card, and More. Rounded square tiles use a single lavender accent for Scan & Pay, muted labels, and visible press feedback.
+
+The budget uses a slim rounded progress bar with a blue-to-purple gradient. Its fill width, percentage label, and accessibility value use the same percentage.
 
 ## Checks
 
