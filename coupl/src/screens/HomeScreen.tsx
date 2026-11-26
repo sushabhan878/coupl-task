@@ -1,5 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
+  Animated,
+  Easing,
   Image,
   Pressable,
   ScrollView,
@@ -20,47 +23,37 @@ import Svg, {
 } from 'react-native-svg';
 import Icon from '../components/Icon';
 import { AvatarRing, MembershipArtwork } from '../components/HeaderArtwork';
+import CardEdgeGlow from '../components/CardEdgeGlow';
 
 const REFERENCE_WIDTH = 390;
-const CONTENT_HEIGHT = 775;
+const CARD_WIDTH = 359;
+const CARD_LEFT = 15;
+const WALLET_CARD_TOP = 304;
+const WALLET_CARD_WIDTH = 349;
+const WALLET_CARD_HEIGHT = 167;
+const BUDGET_TOP = WALLET_CARD_TOP + WALLET_CARD_HEIGHT - 48;
+const ACTIONS_TOP = BUDGET_TOP + 58;
+const VERIFICATION_TOP = ACTIONS_TOP + 212 + 25;
+const CONTENT_HEIGHT = VERIFICATION_TOP + 89;
 const FOOTER_HEIGHT = 69;
 
-const actionArtwork = {
-  scan: require('../assets/icons/scan.png'),
-  'add-money': require('../assets/icons/add-money.png'),
-  transfer: require('../assets/icons/transfer.png'),
-  history: require('../assets/icons/history.png'),
-  statistics: require('../assets/icons/statistics.png'),
-  bills: require('../assets/icons/bills.png'),
-  card: require('../assets/icons/card.png'),
-  more: require('../assets/icons/more.png'),
-};
-
-const navigationArtwork = {
-  home: require('../assets/icons/nav-home.png'),
-  wallet: require('../assets/icons/nav-wallet.png'),
-  payments: require('../assets/icons/nav-payments.png'),
-  rewards: require('../assets/icons/nav-rewards.png'),
-  together: require('../assets/icons/nav-together.png'),
-};
-
 const quickActions = [
-  { id: 'scan', label: 'Scan & Pay' },
-  { id: 'add-money', label: 'Add Money' },
-  { id: 'transfer', label: 'Transfer' },
-  { id: 'history', label: 'History' },
-  { id: 'statistics', label: 'Statistics' },
-  { id: 'bills', label: 'Bills' },
-  { id: 'card', label: 'Card' },
-  { id: 'more', label: 'More' },
+  { id: 'scan', label: 'Scan & Pay', icon: 'scan' },
+  { id: 'add-money', label: 'Add Money', icon: 'add-money' },
+  { id: 'transfer', label: 'Transfer', icon: 'transfer' },
+  { id: 'history', label: 'History', icon: 'history' },
+  { id: 'statistics', label: 'Statistics', icon: 'statistics' },
+  { id: 'bills', label: 'Bills', icon: 'bills' },
+  { id: 'card', label: 'Card', icon: 'card' },
+  { id: 'more', label: 'More', icon: 'more' },
 ] as const;
 
 const navigation = [
-  { id: 'home', label: 'Home', center: 76 },
-  { id: 'wallet', label: 'Wallet', center: 140 },
-  { id: 'payments', label: 'Payments', center: 202 },
-  { id: 'rewards', label: 'Rewards', center: 259 },
-  { id: 'together', label: 'Together', center: 318 },
+  { id: 'home', label: 'Home', icon: 'home' },
+  { id: 'wallet', label: 'Wallet', icon: 'wallet' },
+  { id: 'payments', label: 'Payments', icon: 'payments' },
+  { id: 'rewards', label: 'Rewards', icon: 'rewards' },
+  { id: 'together', label: 'Together', icon: 'heart' },
 ] as const;
 
 export type HomeAction =
@@ -156,10 +149,9 @@ function ProfileHeader({ onAction }: Pick<HomeScreenProps, 'onAction'>) {
         accessibilityRole="button"
         accessibilityLabel="Support"
         onPress={() => onAction?.('support')}
-        hitSlop={10}
         style={styles.support}
       >
-        <Icon name="support" color="#CBC8D9" size={21} />
+        <Icon name="support" color="#CBC8D9" size={28} strokeWidth={2} />
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -173,8 +165,120 @@ function ProfileHeader({ onAction }: Pick<HomeScreenProps, 'onAction'>) {
   );
 }
 
-function Balance() {
-  const [balanceVisible, setBalanceVisible] = useState(false);
+type BalancePhase = 'hidden' | 'revealing' | 'visible';
+
+function Balance({ onAction }: Pick<HomeScreenProps, 'onAction'>) {
+  const [phase, setPhase] = useState<BalancePhase>('hidden');
+  const phaseRef = useRef<BalancePhase>('hidden');
+  const animationRef = useRef<Animated.CompositeAnimation | null>(null);
+  const reducedMotion = useRef(false);
+  const [dotOffsets] = useState(() =>
+    Array.from({ length: 5 }, () => new Animated.Value(0)),
+  );
+  const [amountOpacity] = useState(() => new Animated.Value(1));
+  const balanceVisible = phase === 'visible';
+  const isRevealing = phase === 'revealing';
+
+  useEffect(() => {
+    let mounted = true;
+    const applyMotionPreference = (enabled: boolean) => {
+      if (!mounted) {
+        return;
+      }
+      reducedMotion.current = enabled;
+      if (enabled) {
+        animationRef.current?.stop();
+        amountOpacity.setValue(1);
+        if (phaseRef.current === 'revealing') {
+          phaseRef.current = 'visible';
+          setPhase('visible');
+        }
+      }
+    };
+    const subscription = AccessibilityInfo.addEventListener(
+      'reduceMotionChanged',
+      applyMotionPreference,
+    );
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then(applyMotionPreference)
+      .catch(() => {});
+
+    return () => {
+      mounted = false;
+      phaseRef.current = 'hidden';
+      animationRef.current?.stop();
+      subscription.remove();
+    };
+  }, [amountOpacity]);
+
+  const toggleBalance = () => {
+    if (phaseRef.current === 'revealing') {
+      return;
+    }
+    if (phaseRef.current === 'visible') {
+      animationRef.current?.stop();
+      dotOffsets.forEach(offset => offset.setValue(0));
+      amountOpacity.setValue(0);
+      phaseRef.current = 'hidden';
+      setPhase('hidden');
+      return;
+    }
+    if (reducedMotion.current) {
+      amountOpacity.setValue(1);
+      phaseRef.current = 'visible';
+      setPhase('visible');
+      return;
+    }
+
+    dotOffsets.forEach(offset => offset.setValue(0));
+    amountOpacity.setValue(0);
+    phaseRef.current = 'revealing';
+    setPhase('revealing');
+
+    const createWave = () =>
+      Animated.stagger(
+        75,
+        dotOffsets.map(offset =>
+          Animated.sequence([
+            Animated.timing(offset, {
+              toValue: -6,
+              duration: 150,
+              easing: Easing.inOut(Easing.quad),
+              useNativeDriver: true,
+              isInteraction: false,
+            }),
+            Animated.timing(offset, {
+              toValue: 0,
+              duration: 170,
+              easing: Easing.inOut(Easing.quad),
+              useNativeDriver: true,
+              isInteraction: false,
+            }),
+          ]),
+        ),
+      );
+    const wave = Animated.sequence([
+      createWave(),
+      Animated.delay(60),
+      createWave(),
+    ]);
+    animationRef.current = wave;
+    wave.start(({ finished }) => {
+      if (!finished || phaseRef.current !== 'revealing') {
+        return;
+      }
+      phaseRef.current = 'visible';
+      setPhase('visible');
+      const fade = Animated.timing(amountOpacity, {
+        toValue: 1,
+        duration: 160,
+        useNativeDriver: true,
+        isInteraction: false,
+      });
+      animationRef.current = fade;
+      fade.start();
+    });
+  };
 
   return (
     <View style={styles.balance}>
@@ -184,20 +288,75 @@ function Balance() {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={
-          balanceVisible ? 'Hide wallet balance' : 'Show wallet balance'
+          isRevealing
+            ? 'Revealing wallet balance'
+            : balanceVisible
+            ? 'Hide wallet balance'
+            : 'Show wallet balance'
         }
         accessibilityValue={{ text: balanceVisible ? '₹ 45,000' : 'Hidden' }}
-        accessibilityState={{ expanded: balanceVisible }}
-        onPress={() => setBalanceVisible(visible => !visible)}
+        accessibilityState={{
+          expanded: balanceVisible,
+          busy: isRevealing,
+          disabled: isRevealing,
+        }}
+        accessibilityLiveRegion="polite"
+        disabled={isRevealing}
+        onPress={toggleBalance}
         style={styles.balanceToggle}
       >
-        <ReferenceText style={styles.balanceAmount} numberOfLines={1}>
-          {balanceVisible ? '₹ 45,000' : '...'}
-        </ReferenceText>
+        {balanceVisible ? (
+          <Animated.View style={{ opacity: amountOpacity }}>
+            <ReferenceText style={styles.balanceAmount} numberOfLines={1}>
+              ₹ 45,000
+            </ReferenceText>
+          </Animated.View>
+        ) : (
+          <View
+            testID="wallet-balance-dots"
+            style={styles.balanceDots}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            {dotOffsets.map((offset, index) => (
+              <Animated.View
+                key={index}
+                style={{ transform: [{ translateY: offset }] }}
+              >
+                <ReferenceText
+                  style={[styles.balanceAmount, styles.balanceMasked]}
+                >
+                  .
+                </ReferenceText>
+              </Animated.View>
+            ))}
+          </View>
+        )}
       </Pressable>
-      <ReferenceText style={styles.balanceStatus}>
-        Wallet &amp; Card Active
-      </ReferenceText>
+      <View style={styles.balanceActions}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Add funds"
+          onPress={() => onAction?.('add-money')}
+          style={styles.balanceAction}
+        >
+          <Icon name="plus-circle" size={24} color="#C8B6F4" strokeWidth={2} />
+          <ReferenceText style={styles.balanceActionLabel}>
+            Add funds
+          </ReferenceText>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Overview"
+          onPress={() => onAction?.('statistics')}
+          style={[styles.balanceAction, styles.balanceActionRight]}
+        >
+          <Icon name="statistics" size={24} color="#C8B6F4" strokeWidth={2} />
+          <ReferenceText style={styles.balanceActionLabel}>
+            Overview
+          </ReferenceText>
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -215,6 +374,7 @@ function WalletCard() {
           style={StyleSheet.absoluteFill}
           accessible={false}
         />
+        <CardEdgeGlow width={WALLET_CARD_WIDTH} height={WALLET_CARD_HEIGHT} />
         <View style={styles.cardAvatar}>
           <ReferenceText style={styles.cardAvatarText}>SK</ReferenceText>
         </View>
@@ -245,6 +405,7 @@ function WalletCard() {
 function Budget() {
   return (
     <View style={styles.budget} accessibilityLabel="Budget 60 percent">
+      <CardEdgeGlow variant="budget" width={CARD_WIDTH} />
       <ReferenceText style={styles.budgetLabel}>Budget</ReferenceText>
       <View style={styles.budgetDots}>
         {Array.from({ length: 13 }, (_, index) => (
@@ -262,31 +423,80 @@ function Budget() {
   );
 }
 
+function QuickActionButton({
+  action,
+  compact = false,
+  onAction,
+}: Pick<HomeScreenProps, 'onAction'> & {
+  action: (typeof quickActions)[number];
+  compact?: boolean;
+}) {
+  const featured = action.id === 'scan';
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={action.label}
+      onPress={() => onAction?.(action.id)}
+      style={[styles.quickAction, compact && styles.quickActionCompact]}
+    >
+      {({ pressed }) => (
+        <>
+          <View
+            style={[
+              styles.actionTile,
+              compact && styles.actionTileCompact,
+              featured && styles.actionTileFeatured,
+              pressed && styles.actionTilePressed,
+              featured && pressed && styles.actionTileFeaturedPressed,
+            ]}
+          >
+            <Icon
+              name={action.icon}
+              size={compact ? 28 : 30}
+              strokeWidth={1.8}
+              color={featured ? '#2B1E3E' : compact ? '#A99FB7' : '#D6CCE2'}
+            />
+          </View>
+          <ReferenceText
+            numberOfLines={1}
+            style={[
+              styles.actionLabel,
+              compact && styles.actionLabelCompact,
+              featured && styles.actionLabelFeatured,
+            ]}
+          >
+            {action.label}
+          </ReferenceText>
+        </>
+      )}
+    </Pressable>
+  );
+}
+
 function QuickActions({ onAction }: Pick<HomeScreenProps, 'onAction'>) {
   return (
     <View style={styles.actions}>
-      {quickActions.map((action, index) => (
-        <Pressable
-          key={action.id}
-          accessibilityRole="button"
-          accessibilityLabel={action.label}
-          onPress={() => onAction?.(action.id)}
-          style={[
-            styles.quickAction,
-            { left: 13 + (index % 4) * 83 },
-            index < 4 ? styles.firstActionRow : styles.secondActionRow,
-          ]}
-        >
-          <Image
-            source={actionArtwork[action.id]}
-            style={styles.actionArtwork}
-            accessible={false}
+      <View style={styles.paymentActions}>
+        {quickActions.slice(0, 3).map(action => (
+          <QuickActionButton
+            key={action.id}
+            action={action}
+            onAction={onAction}
           />
-          <ReferenceText style={styles.actionLabel}>
-            {action.label}
-          </ReferenceText>
-        </Pressable>
-      ))}
+        ))}
+      </View>
+      <View style={styles.actionDivider} />
+      <View style={styles.utilityActions}>
+        {quickActions.slice(3).map(action => (
+          <QuickActionButton
+            key={action.id}
+            action={action}
+            onAction={onAction}
+            compact
+          />
+        ))}
+      </View>
     </View>
   );
 }
@@ -301,7 +511,7 @@ function Verification({ onAction }: Pick<HomeScreenProps, 'onAction'>) {
           onPress={() => onAction?.('verification')}
           style={styles.kycBanner}
         >
-          <Svg width="329" height="54" style={StyleSheet.absoluteFill}>
+          <Svg width={CARD_WIDTH} height="54" style={StyleSheet.absoluteFill}>
             <Defs>
               <LinearGradient id="kyc" x1="0" y1="0" x2="1" y2="0">
                 <Stop offset="0" stopColor="#181097" />
@@ -313,7 +523,7 @@ function Verification({ onAction }: Pick<HomeScreenProps, 'onAction'>) {
                 <Stop offset="1" stopColor="#EA7085" />
               </LinearGradient>
             </Defs>
-            <Rect width="329" height="54" rx="27" fill="url(#kyc)" />
+            <Rect width={CARD_WIDTH} height="54" rx="27" fill="url(#kyc)" />
           </Svg>
           <ReferenceText style={styles.kycText}>
             <Text style={styles.kycStrong}>KYC Status :</Text> Approval pending
@@ -327,14 +537,14 @@ function Verification({ onAction }: Pick<HomeScreenProps, 'onAction'>) {
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
-          <Svg width="329" height="54">
+          <Svg width={CARD_WIDTH} height="54">
             <Defs>
               <LinearGradient id="next" x1="0" y1="0" x2="1" y2="0">
                 <Stop offset="0" stopColor="#2010B0" />
                 <Stop offset="1" stopColor="#4927AE" />
               </LinearGradient>
             </Defs>
-            <Rect width="329" height="54" rx="27" fill="url(#next)" />
+            <Rect width={CARD_WIDTH} height="54" rx="27" fill="url(#next)" />
             <Circle
               cx="39"
               cy="27"
@@ -379,7 +589,13 @@ function BottomNavigation({
       <View style={[styles.footerCanvas, { transform: [{ scale }] }]}>
         <Svg width="390" height="69" style={StyleSheet.absoluteFill}>
           <Defs>
-            <RadialGradient id="footer-glow" cx="0.2" cy="1" rx="0.3" ry="1.1">
+            <RadialGradient
+              id="footer-glow"
+              cx="0.141"
+              cy="1"
+              rx="0.3"
+              ry="1.1"
+            >
               <Stop offset="0" stopColor="#240C3A" stopOpacity="0.63" />
               <Stop offset="1" stopColor="#000000" stopOpacity="0" />
             </RadialGradient>
@@ -387,22 +603,25 @@ function BottomNavigation({
           <Rect width="390" height="69" fill="#000000" />
           <Rect width="390" height="69" fill="url(#footer-glow)" />
         </Svg>
-        {navigation.map(item => (
-          <Pressable
-            key={item.id}
-            accessibilityRole="tab"
-            accessibilityLabel={item.label}
-            accessibilityState={{ selected: item.id === 'home' }}
-            onPress={() => onNavigate?.(item.id)}
-            style={[styles.navItem, { left: item.center - 22 }]}
-          >
-            <Image
-              source={navigationArtwork[item.id]}
-              style={styles.navigationArtwork}
-              accessible={false}
-            />
-          </Pressable>
-        ))}
+        <View style={styles.navRow}>
+          {navigation.map(item => (
+            <Pressable
+              key={item.id}
+              accessibilityRole="tab"
+              accessibilityLabel={item.label}
+              accessibilityState={{ selected: item.id === 'home' }}
+              onPress={() => onNavigate?.(item.id)}
+              style={styles.navItem}
+            >
+              <Icon
+                name={item.icon}
+                size={24}
+                strokeWidth={2}
+                color={item.id === 'home' ? '#D5A6FF' : '#9E96AE'}
+              />
+            </Pressable>
+          ))}
+        </View>
       </View>
     </View>
   );
@@ -429,7 +648,7 @@ export default function HomeScreen({ onAction, onNavigate }: HomeScreenProps) {
         <View style={{ width, height: CONTENT_HEIGHT * scale }}>
           <View style={[styles.canvas, { transform: [{ scale }] }]}>
             <ProfileHeader onAction={onAction} />
-            <Balance />
+            <Balance onAction={onAction} />
             <WalletCard />
             <Budget />
             <QuickActions onAction={onAction} />
@@ -485,10 +704,10 @@ const styles = StyleSheet.create({
   },
   support: {
     position: 'absolute',
-    right: 53,
-    top: 9,
-    width: 24,
-    height: 24,
+    right: 43,
+    top: -2,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -508,7 +727,7 @@ const styles = StyleSheet.create({
     width: 390,
     alignItems: 'center',
   },
-  balanceLabel: { fontSize: 12, lineHeight: 18, color: '#9C8DB2' },
+  balanceLabel: { fontSize: 14, lineHeight: 20, color: '#9C8DB2' },
   balanceToggle: {
     width: 230,
     height: 59,
@@ -522,41 +741,68 @@ const styles = StyleSheet.create({
     letterSpacing: 0,
     marginTop: 4,
   },
-  balanceStatus: {
-    fontSize: 12,
-    lineHeight: 16,
-    color: '#00C32B',
-    letterSpacing: 0.2,
-    marginTop: 2,
+  balanceMasked: {
+    fontSize: 48,
+    fontWeight: '700',
+    letterSpacing: 4,
+  },
+  balanceDots: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  balanceActions: {
+    width: 358,
+    height: 44,
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  balanceAction: {
+    width: 148,
+    height: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    paddingHorizontal: 8,
+    gap: 8,
+  },
+  balanceActionRight: { justifyContent: 'flex-end' },
+  balanceActionLabel: {
+    fontSize: 16,
+    fontWeight: '500',
+    lineHeight: 22,
+    color: '#D6C9EC',
   },
   walletCard: {
     position: 'absolute',
-    top: 268,
-    left: 15,
-    width: 359,
-    height: 177,
+    top: WALLET_CARD_TOP,
+    left: CARD_LEFT + (CARD_WIDTH - WALLET_CARD_WIDTH) / 2,
+    width: WALLET_CARD_WIDTH,
+    height: WALLET_CARD_HEIGHT,
     borderRadius: 30,
     overflow: 'hidden',
     backgroundColor: '#202052',
   },
   cardAvatar: {
     position: 'absolute',
-    top: 21,
+    top: 18,
     left: 30,
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#FFFFFF05',
   },
-  cardAvatarText: { fontSize: 14, fontWeight: '600', lineHeight: 18 },
+  cardAvatarText: { fontSize: 18, fontWeight: '600', lineHeight: 24 },
   cardName: {
     position: 'absolute',
-    left: 73,
-    top: 31,
-    fontSize: 10,
-    lineHeight: 14,
+    left: 80,
+    top: 29,
+    fontSize: 12,
+    fontWeight: '500',
+    lineHeight: 18,
     color: '#E1DCEA',
   },
   cardNumberGroup: { position: 'absolute', left: 30, top: 71 },
@@ -582,14 +828,14 @@ const styles = StyleSheet.create({
   cvvGroup: { position: 'absolute', left: 303, top: 71 },
   budget: {
     position: 'absolute',
-    left: 15,
-    top: 399,
-    width: 359,
+    left: CARD_LEFT,
+    top: BUDGET_TOP,
+    width: CARD_WIDTH,
     height: 58,
     borderTopLeftRadius: 30,
     borderTopRightRadius: 30,
     borderTopWidth: 0.8,
-    borderColor: '#8043EF',
+    borderColor: 'transparent',
     backgroundColor: '#06021B',
     flexDirection: 'row',
     alignItems: 'center',
@@ -597,7 +843,7 @@ const styles = StyleSheet.create({
   },
   budgetLabel: {
     position: 'absolute',
-    left: 54,
+    left: 54 + (CARD_WIDTH - 359) / 2,
     top: 20,
     fontSize: 14,
     lineHeight: 19,
@@ -605,7 +851,7 @@ const styles = StyleSheet.create({
   },
   budgetDots: {
     position: 'absolute',
-    left: 111,
+    left: 111 + (CARD_WIDTH - 359) / 2,
     top: 25,
     flexDirection: 'row',
     gap: 3,
@@ -615,7 +861,7 @@ const styles = StyleSheet.create({
   budgetDotUnused: { backgroundColor: '#383347' },
   budgetPercentage: {
     position: 'absolute',
-    left: 260,
+    left: 260 + (CARD_WIDTH - 359) / 2,
     top: 18,
     fontSize: 16,
     fontWeight: '600',
@@ -624,36 +870,93 @@ const styles = StyleSheet.create({
   },
   actions: {
     position: 'absolute',
-    left: 15,
-    top: 457,
-    width: 359,
+    left: CARD_LEFT,
+    top: ACTIONS_TOP,
+    width: CARD_WIDTH,
     height: 212,
-    borderRadius: 31,
-    borderWidth: 0.6,
-    borderColor: '#344000',
-    backgroundColor: '#08041B',
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: '#282233',
+    backgroundColor: '#0D091B',
+  },
+  paymentActions: {
+    position: 'absolute',
+    top: 18,
+    left: 20,
+    right: 20,
+    height: 78,
+    flexDirection: 'row',
+  },
+  actionDivider: {
+    position: 'absolute',
+    top: 111,
+    left: 22,
+    right: 22,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: '#2B2537',
+  },
+  utilityActions: {
+    position: 'absolute',
+    top: 129,
+    left: 16,
+    right: 16,
+    height: 65,
+    flexDirection: 'row',
   },
   quickAction: {
-    position: 'absolute',
-    width: 83,
-    height: 69,
+    flex: 1,
+    height: 78,
     alignItems: 'center',
   },
-  firstActionRow: { top: 30 },
-  secondActionRow: { top: 119 },
-  actionArtwork: { width: 40, height: 40 },
-  navigationArtwork: { width: 22, height: 22 },
-  actionLabel: {
-    fontSize: 13,
-    lineHeight: 18,
-    marginTop: 7,
-    color: '#B2A9C5',
-    letterSpacing: 0.1,
+  quickActionCompact: { height: 65 },
+  actionTile: {
+    width: 52,
+    height: 52,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#30283C',
+    backgroundColor: '#191323',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
+  actionTileCompact: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    borderColor: '#252030',
+    backgroundColor: '#13101E',
+  },
+  actionTileFeatured: {
+    borderColor: '#D0C0F0',
+    backgroundColor: '#D0C0F0',
+  },
+  actionTilePressed: {
+    backgroundColor: '#271E35',
+    borderColor: '#6B587F',
+  },
+  actionTileFeaturedPressed: {
+    borderColor: '#B79EDC',
+    backgroundColor: '#B79EDC',
+  },
+  actionLabel: {
+    fontSize: 12,
+    fontWeight: '500',
+    lineHeight: 17,
+    marginTop: 8,
+    color: '#B1A6BF',
+  },
+  actionLabelCompact: {
+    fontSize: 11.5,
+    fontWeight: '400',
+    lineHeight: 16,
+    marginTop: 7,
+    color: '#9A90AA',
+  },
+  actionLabelFeatured: { color: '#D8CCE9' },
   verificationSection: {
     position: 'absolute',
     left: 0,
-    top: 686,
+    top: VERIFICATION_TOP,
     width: 390,
     height: 89,
   },
@@ -662,11 +965,11 @@ const styles = StyleSheet.create({
     height: 54,
     flexDirection: 'row',
     overflow: 'hidden',
-    paddingLeft: 16,
+    paddingLeft: CARD_LEFT,
     gap: 10,
   },
   kycBanner: {
-    width: 329,
+    width: CARD_WIDTH,
     height: 54,
     flexShrink: 0,
     borderRadius: 27,
@@ -682,7 +985,7 @@ const styles = StyleSheet.create({
   kycStrong: { fontFamily: 'Inter-Bold' },
   kycArrow: { position: 'absolute', right: 23, top: 18, width: 17, height: 18 },
   nextBanner: {
-    width: 329,
+    width: CARD_WIDTH,
     height: 54,
     flexShrink: 0,
     borderRadius: 27,
@@ -715,11 +1018,18 @@ const styles = StyleSheet.create({
     height: FOOTER_HEIGHT,
     transformOrigin: 'top left',
   },
-  navItem: {
+  navRow: {
     position: 'absolute',
-    top: 10,
-    width: 44,
-    height: 44,
+    top: 8,
+    left: 20,
+    right: 20,
+    height: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  navItem: {
+    flex: 1,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },
